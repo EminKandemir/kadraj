@@ -10,7 +10,9 @@ env:
   XCODE_APP: /Applications/Xcode_27.2.app
 
 jobs:
-  test:
+  # One job on purpose: macOS runners are scarce, and three jobs meant waiting for
+  # a machine three times. The IPA is uploaded before the slower simulator steps.
+  build:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
@@ -18,35 +20,10 @@ jobs:
         run: sudo xcode-select -s "$XCODE_APP"
       - name: Xcode version
         run: xcodebuild -version
-      # Printed for reference only: the declarations the scene reading relies on.
-      - name: Foundation Models interface
-        continue-on-error: true
-        run: |
-          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
-          DIR="$SDK/System/Library/Frameworks/FoundationModels.framework/Modules/FoundationModels.swiftmodule"
-          ls "$DIR"
-          FILE="$(ls "$DIR"/*.swiftinterface | head -1)"
-          grep -nE "struct Attachment|extension FoundationModels.Attachment|public init\(_ |imageURL|struct GenerationOptions|sampling|func respond|supportsLocale|enum UnavailableReason|case deviceNotEligible|case appleIntelligenceNotEnabled|case modelNotReady|contextSize" "$FILE" | cut -c1-260 | head -90
       - name: Test CoachCore
         env:
           KADRAJ_RENDER_DIR: ${{ github.workspace }}/renders
         run: swift test --package-path Packages/CoachCore
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Kadraj-renders
-          path: renders
-          if-no-files-found: warn
-
-  build:
-    needs: test
-    runs-on: xcode-27
-    steps:
-      - uses: actions/checkout@v4
-      - name: Select Xcode
-        run: sudo xcode-select -s "$XCODE_APP"
-      - name: Xcode version
-        run: xcodebuild -version
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project
@@ -65,26 +42,23 @@ jobs:
         with:
           name: Kadraj-ipa
           path: Kadraj.ipa
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Kadraj-renders
+          path: renders
+          if-no-files-found: warn
 
-  # Runs the app in the simulator (no camera there: it shows a stand-in scene) and
-  # saves screenshots, so the screen layout can be checked without a phone.
-  screens:
-    runs-on: xcode-27
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - name: Select Xcode
-        run: sudo xcode-select -s "$XCODE_APP"
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate project
-        run: xcodegen
+      # Runs the app in the simulator (no camera there: it shows a stand-in scene) and
+      # saves screenshots, so the screen layout can be checked without a phone.
       - name: Build for simulator
+        continue-on-error: true
         run: |
           xcodebuild -project Kadraj.xcodeproj -scheme Kadraj \
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build-sim CODE_SIGNING_ALLOWED=NO build
       - name: Screenshots
+        continue-on-error: true
         run: |
           set -euo pipefail
           xcrun simctl list devices available
@@ -99,13 +73,13 @@ jobs:
           xcrun simctl launch "$UDID" dev.local.kadraj
           mkdir -p shots
           # The stand-in scene: light warning and guidance first, aligned from 6 s,
-          # a scene reading from about 11 s.
+          # a scene reading from about 11 s to 31 s. Each screenshot itself takes seconds.
           sleep 3
-          xcrun simctl io "$UDID" screenshot shots/1-yonlendirme.png
+          xcrun simctl io "$UDID" screenshot shots/1.png
           sleep 4
-          xcrun simctl io "$UDID" screenshot shots/2-hizali.png
+          xcrun simctl io "$UDID" screenshot shots/2.png
           sleep 7
-          xcrun simctl io "$UDID" screenshot shots/3-tarama.png
+          xcrun simctl io "$UDID" screenshot shots/3.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
