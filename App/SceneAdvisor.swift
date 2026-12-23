@@ -139,8 +139,10 @@ enum SceneAdvisor {
             return nil
         case .unavailable(.deviceNotEligible):
             return "Bu cihaz Apple Intelligence'ı desteklemiyor."
+        case .unavailable(.appleIntelligenceNotEnabled):
+            return "Apple Intelligence kapalı. Ayarlar > Apple Intelligence ve Siri'den aç."
         case .unavailable(.modelNotReady):
-            return "Apple modeli hazırlanıyor. Biraz sonra yeniden dene."
+            return "Apple modeli hazırlanıyor, indiriliyor olabilir. Biraz sonra yeniden dene."
         case .unavailable:
             return "Apple Intelligence kullanılamıyor. Ayarlar'dan açık olduğunu kontrol et."
         }

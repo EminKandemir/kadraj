@@ -546,15 +546,23 @@ final class CameraModel: NSObject, ObservableObject {
 
     /// Analysis queue. Turns the frame into an upright picture of the visible area and hands it to the model.
     private func runScan(on buffer: CVPixelBuffer) {
-        guard let image = scanImage(from: buffer) else {
+        guard let image = scanImage(from: buffer, longestSide: 768) else {
             DispatchQueue.main.async {
                 self.showScan(.failed("Kare alınamadı. Yeniden dene."), clearAfter: 5)
             }
             return
         }
+        let smaller = scanImage(from: buffer, longestSide: 384)
         Task {
             do {
-                let card = try await SceneAdvisor.read(image)
+                let card: SceneCard
+                do {
+                    card = try await SceneAdvisor.read(image)
+                } catch {
+                    // One more try with a smaller picture: the model's short context is the likeliest failure.
+                    guard let smaller else { throw error }
+                    card = try await SceneAdvisor.read(smaller)
+                }
                 DispatchQueue.main.async {
                     self.showScan(.result(card), clearAfter: 20)
                 }
@@ -568,7 +576,7 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
-    private func scanImage(from buffer: CVPixelBuffer) -> CGImage? {
+    private func scanImage(from buffer: CVPixelBuffer, longestSide: CGFloat) -> CGImage? {
         var image = CIImage(cvPixelBuffer: buffer)
         if image.extent.width > image.extent.height {
             // Raw sensor layout: turn it to portrait first.
@@ -590,7 +598,7 @@ final class CameraModel: NSObject, ObservableObject {
         let longest = max(image.extent.width, image.extent.height)
         guard longest > 0 else { return nil }
         // Small on purpose: the on-device model has a short context and composition needs no fine detail.
-        let scale = min(1, 768 / longest)
+        let scale = min(1, longestSide / longest)
         let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         return ciContext.createCGImage(scaled, from: scaled.extent.integral)
     }
