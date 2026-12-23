@@ -4,15 +4,29 @@ on:
   push:
   workflow_dispatch:
 
+# The scene reading uses the iOS 27 on-device model, so everything builds on the
+# Xcode 27 runner image with one pinned, released Xcode.
+env:
+  XCODE_APP: /Applications/Xcode_27.2.app
+
 jobs:
   test:
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
-      - name: Select newest Xcode
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE_APP"
       - name: Xcode version
         run: xcodebuild -version
+      # Printed for reference only: the declarations the scene reading relies on.
+      - name: Foundation Models interface
+        continue-on-error: true
+        run: |
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          DIR="$SDK/System/Library/Frameworks/FoundationModels.framework/Modules/FoundationModels.swiftmodule"
+          ls "$DIR"
+          FILE="$(ls "$DIR"/*.swiftinterface | head -1)"
+          grep -nE "struct Attachment|extension FoundationModels.Attachment|public init\(_ |imageURL|struct GenerationOptions|sampling|func respond|supportsLocale|enum UnavailableReason|case deviceNotEligible|case appleIntelligenceNotEnabled|case modelNotReady|contextSize" "$FILE" | cut -c1-260 | head -90
       - name: Test CoachCore
         env:
           KADRAJ_RENDER_DIR: ${{ github.workspace }}/renders
@@ -26,11 +40,11 @@ jobs:
 
   build:
     needs: test
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
-      - name: Select newest Xcode
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE_APP"
       - name: Xcode version
         run: xcodebuild -version
       - name: Install XcodeGen
@@ -55,12 +69,12 @@ jobs:
   # Runs the app in the simulator (no camera there: it shows a stand-in scene) and
   # saves screenshots, so the screen layout can be checked without a phone.
   screens:
-    runs-on: macos-latest
+    runs-on: xcode-27
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - name: Select newest Xcode
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE_APP"
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project
@@ -84,10 +98,14 @@ jobs:
           xcrun simctl install "$UDID" build-sim/Build/Products/Debug-iphonesimulator/Kadraj.app
           xcrun simctl launch "$UDID" dev.local.kadraj
           mkdir -p shots
-          sleep 5
+          # The stand-in scene: light warning and guidance first, aligned from 6 s,
+          # a scene reading from about 11 s.
+          sleep 3
           xcrun simctl io "$UDID" screenshot shots/1-yonlendirme.png
-          sleep 6
+          sleep 4
           xcrun simctl io "$UDID" screenshot shots/2-hizali.png
+          sleep 7
+          xcrun simctl io "$UDID" screenshot shots/3-tarama.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

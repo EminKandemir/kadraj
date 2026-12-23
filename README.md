@@ -1,8 +1,10 @@
 # Kadraj
 
-iPhone için kadraj koçu olan kamera uygulaması. Vizörde ana konuyu bulur, onu nereye yerleştirmen gerektiğini sarı çerçeveyle gösterir ve hizalanınca haber verir. Çekilen fotoğrafa isteğe bağlı dış çerçeve ekler.
+iPhone için kadraj koçu olan kamera uygulaması. Vizörde ana konuyu bulur, onu nereye yerleştirmen gerektiğini sarı çerçeveyle gösterir ve hizalanınca haber verir. **Tara** düğmesi sahneyi Apple'ın cihaz üstü modeline okutur ve neyi, nasıl çekeceğini söyler. Çekilen fotoğrafa isteğe bağlı dış çerçeve ekler.
 
 Her şey cihaz üstünde çalışır: internet, hesap ya da ücret gerekmez; fotoğraf telefondan çıkmaz.
+
+Gereken: iOS 27. Tara için ayrıca Apple Intelligence açık olmalıdır; kapalıysa uygulamanın geri kalanı yine çalışır.
 
 ## Kullanım
 
@@ -20,7 +22,21 @@ Ekrandaki diğer kontroller:
   - *Kağıt*: altı geniş, kırık beyaz baskı kağıdı; altta tarih.
   - *Tarih*: fotoğrafın köşesinde turuncu film tarihi damgası.
 - **Ekrana dokun**: o noktaya odaklan ve pozla.
-- **Sağ alttaki simge**: koçu aç / kapat. **Sol alttaki küçük resim**: son fotoğraf.
+- **Sağ üstteki simge**: koçu aç / kapat. **Sol alttaki küçük resim**: son fotoğraf.
+
+## Tara
+
+Sağ alttaki **Tara** düğmesi o anki kareyi Apple'ın cihaz üstü modeline gösterir. Birkaç saniye sonra bir kart çıkar:
+
+- sahnedeki en fotojenik konu ve kadrajın hangi bölümünde olduğu (kesikli sarı kutu),
+- tek cümlelik çekim önerisi,
+- gerekiyorsa mesafe (*Konuya yaklaş*), açı (*Kamerayı alçalt*, *Bir adım sola geç*) ve ışık (*Işık arkadan geliyor*) notları.
+
+Karta dokununca kapanır. Model küçüktür: önerisi bir fikir olarak alınmalı, her seferinde isabetli olmayabilir.
+
+## Işık uyarısı
+
+Koç açıkken ışık sürekli ölçülür ve sorun varsa ipucunun üstünde turuncu bir uyarı çıkar: *Işık arkadan geliyor* (konu arka plandan çok daha karanlık), *Ortam çok karanlık*, *Parlak alan patlıyor*. Arkadan ışıkta konuya dokunup pozu ona göre ayarlamak ya da yer değiştirmek işe yarar.
 
 ## Koç neye bakar
 
@@ -42,7 +58,7 @@ Uygulama App Store'da değildir. GitHub Actions'ın derlediği `.ipa`, AltStore 
 
 ## Geliştirme
 
-- `Packages/CoachCore`: kadraj kuralları, geometri ve çerçeve çizimi. Testler `swift test --package-path Packages/CoachCore` ile çalışır (macOS).
-- `App`: SwiftUI arayüzü, kamera oturumu (AVFoundation) ve konu algılama (Vision).
+- `Packages/CoachCore`: kadraj kuralları, geometri, ışık ölçümü kuralları ve çerçeve çizimi. Testler `swift test --package-path Packages/CoachCore` ile çalışır (macOS).
+- `App`: SwiftUI arayüzü, kamera oturumu (AVFoundation), konu algılama (Vision) ve sahne okuma (Foundation Models, `SceneAdvisor.swift`).
 - `project.yml`: XcodeGen proje tanımı. Proje dosyası depoda tutulmaz; `xcodegen` üretir.
-- CI her push'ta testleri çalıştırır, örnek çerçeve görüntülerini (`Kadraj-renders`) ve simülatör ekran görüntülerini (`Kadraj-screens`) artifact olarak yükler.
+- CI, Xcode 27 imajında (`runs-on: xcode-27`) her push'ta testleri çalıştırır, örnek çerçeve görüntülerini (`Kadraj-renders`) ve simülatör ekran görüntülerini (`Kadraj-screens`) artifact olarak yükler.

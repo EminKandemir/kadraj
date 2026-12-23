@@ -13,6 +13,19 @@ final class CoachState: ObservableObject {
     @Published var target: CGRect?
     @Published var hint: CoachHint = .findSubject
     @Published var isAligned = false
+    @Published var light: LightIssue?
+}
+
+/// The scene reading asked for with the scan button.
+final class ScanState: ObservableObject {
+    enum Phase: Equatable {
+        case idle
+        case working
+        case result(SceneCard)
+        case failed(String)
+    }
+
+    @Published var phase: Phase = .idle
 }
 
 /// How the phone is held, for the level line and for turning labels upright.
@@ -45,6 +58,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     let coach = CoachState()
     let level = LevelState()
+    let scan = ScanState()
     let session = AVCaptureSession()
 
     #if targetEnvironment(simulator)
@@ -71,6 +85,8 @@ final class CameraModel: NSObject, ObservableObject {
     private weak var previewLayer: AVCaptureVideoPreviewLayer?
     private var requestingAccess = false
     private var focusToken = 0
+    private var scanToken = 0
+    private var demoScanShown = false
     private var demoTimer: Timer?
     private let haptic = UIImpactFeedbackGenerator(style: .medium)
 
@@ -83,6 +99,9 @@ final class CameraModel: NSObject, ObservableObject {
     private var visibleRect = CGRect(x: 0, y: 0, width: 1, height: 1)
     private var attitude = DeviceAttitude(turns: 0, tilt: nil, roll: nil)
     private var gravity: (x: Double, y: Double, z: Double)?
+    private var wantsScan = false
+    private var lightTick = 0
+    private var lightDebouncer = LightDebouncer()
 
     private let motion = CMMotionManager()
     private let motionQueue = OperationQueue()
@@ -473,6 +492,120 @@ final class CameraModel: NSObject, ObservableObject {
         }
     }
 
+    private func publishLight(_ issue: LightIssue?) {
+        DispatchQueue.main.async {
+            if self.coach.light != issue {
+                self.coach.light = issue
+            }
+        }
+    }
+
+    // MARK: - Scene reading
+
+    /// Asks Apple's on-device model to read the scene in the next camera frame.
+    func scanScene() {
+        if scan.phase == .working {
+            return
+        }
+        if isDemo {
+            showScan(.working, clearAfter: nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                self.showScan(.result(Self.demoCard), clearAfter: 20)
+            }
+            return
+        }
+        guard status == .running else { return }
+        if let reason = SceneAdvisor.unavailableReason() {
+            showScan(.failed(reason), clearAfter: 6)
+            return
+        }
+        showScan(.working, clearAfter: nil)
+        analysisQueue.async {
+            self.wantsScan = true
+        }
+    }
+
+    func dismissScan() {
+        if scan.phase != .working {
+            showScan(.idle, clearAfter: nil)
+        }
+    }
+
+    /// Main queue. A later call cancels the pending clear of an earlier one.
+    private func showScan(_ phase: ScanState.Phase, clearAfter seconds: Double?) {
+        scanToken += 1
+        let token = scanToken
+        scan.phase = phase
+        guard let seconds else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            if self.scanToken == token {
+                self.scan.phase = .idle
+            }
+        }
+    }
+
+    /// Analysis queue. Turns the frame into an upright picture of the visible area and hands it to the model.
+    private func runScan(on buffer: CVPixelBuffer) {
+        guard let image = scanImage(from: buffer) else {
+            DispatchQueue.main.async {
+                self.showScan(.failed("Kare alınamadı. Yeniden dene."), clearAfter: 5)
+            }
+            return
+        }
+        Task {
+            do {
+                let card = try await SceneAdvisor.read(image)
+                DispatchQueue.main.async {
+                    self.showScan(.result(card), clearAfter: 20)
+                }
+            } catch {
+                // The short technical reason is shown too: there is no debugger on a sideloaded phone.
+                let reason = String(String(describing: error).prefix(70))
+                DispatchQueue.main.async {
+                    self.showScan(.failed("Sahne okunamadı. Yeniden dene.\n(\(reason))"), clearAfter: 8)
+                }
+            }
+        }
+    }
+
+    private func scanImage(from buffer: CVPixelBuffer) -> CGImage? {
+        var image = CIImage(cvPixelBuffer: buffer)
+        if image.extent.width > image.extent.height {
+            // Raw sensor layout: turn it to portrait first.
+            image = image.oriented(.right)
+        }
+        let extent = image.extent
+        // The visible rect has a top-left origin, Core Image a bottom-left one.
+        let crop = CGRect(x: extent.minX + visibleRect.minX * extent.width,
+                          y: extent.minY + (1 - visibleRect.maxY) * extent.height,
+                          width: visibleRect.width * extent.width,
+                          height: visibleRect.height * extent.height)
+        image = image.cropped(to: crop)
+        switch attitude.turns {
+        case 1: image = image.oriented(.right)
+        case 2: image = image.oriented(.down)
+        case 3: image = image.oriented(.left)
+        default: break
+        }
+        let longest = max(image.extent.width, image.extent.height)
+        guard longest > 0 else { return nil }
+        // Small on purpose: the on-device model has a short context and composition needs no fine detail.
+        let scale = min(1, 768 / longest)
+        let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        return ciContext.createCGImage(scaled, from: scaled.extent.integral)
+    }
+
+    private static let demoCard = SceneCard(
+        subject: "Sahildeki palmiye",
+        column: 0,
+        row: 1,
+        lines: [
+            SceneLine(symbol: "plus.magnifyingglass", text: "Konuya yaklaş"),
+            SceneLine(symbol: "arrow.down.to.line", text: "Kamerayı alçalt")
+        ],
+        tip: "Palmiyeyi sola al, ufku alt üçte bire yerleştir."
+    )
+
     // MARK: - Demo (simulator has no camera)
 
     private func startDemo() {
@@ -491,6 +624,15 @@ final class CameraModel: NSObject, ObservableObject {
             let fake = Subject(rect: CGRect(x: x, y: 0.2, width: 0.2, height: 0.6), kind: .person)
             let tiltDegrees = 6 * (1 - progress)
             let radians = tiltDegrees * Double.pi / 180
+            // Show the light warning early and a scene reading late, so screenshots cover both.
+            let issue: LightIssue? = elapsed < 6 ? .backlit : nil
+            if self.coach.light != issue {
+                self.coach.light = issue
+            }
+            if elapsed >= 10, !self.demoScanShown {
+                self.demoScanShown = true
+                self.scanScene()
+            }
             self.analysisQueue.async {
                 self.updateAttitude(AttitudeMath.attitude(gx: sin(radians), gy: -cos(radians), gz: 0,
                                                           previousTurns: 0))
@@ -506,10 +648,25 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput,
                        didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
+        guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        if wantsScan {
+            wantsScan = false
+            runScan(on: buffer)
+        }
         let now = CACurrentMediaTime()
-        guard now - lastAnalysis >= 0.1, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard now - lastAnalysis >= 0.1 else { return }
         lastAnalysis = now
-        analyze(detector.detect(in: buffer), at: now)
+        let detection = detector.detect(in: buffer)
+        analyze(detection, at: now)
+
+        // Light changes slowly: measure it on every fifth analysed frame.
+        lightTick += 1
+        if lightTick >= 5 {
+            lightTick = 0
+            let reading = LumaSampler.stats(in: buffer, visible: visibleRect, subject: detection?.rect)
+                .flatMap { LightMeter.issue(for: $0) }
+            publishLight(lightDebouncer.update(reading))
+        }
     }
 }
 

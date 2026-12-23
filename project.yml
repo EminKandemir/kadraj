@@ -2,7 +2,7 @@ name: Kadraj
 options:
   bundleIdPrefix: dev.local
   deploymentTarget:
-    iOS: "18.0"
+    iOS: "27.0"
 packages:
   CoachCore:
     path: Packages/CoachCore
@@ -10,7 +10,7 @@ targets:
   Kadraj:
     type: application
     platform: iOS
-    deploymentTarget: "18.0"
+    deploymentTarget: "27.0"
     sources:
       - App
     dependencies:

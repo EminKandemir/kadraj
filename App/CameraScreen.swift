@@ -77,6 +77,19 @@ struct CameraScreen: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .trailing) {
+            Button {
+                showCoach.toggle()
+            } label: {
+                Image(systemName: showCoach ? "viewfinder.circle.fill" : "viewfinder.circle")
+                    .font(.system(size: 24, weight: .regular))
+                    .foregroundStyle(showCoach ? Palette.guide : Color.white.opacity(0.7))
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, 6)
+        }
     }
 
     private var zoomBar: some View {
@@ -126,15 +139,9 @@ struct CameraScreen: View {
             }
             .frame(maxWidth: .infinity)
 
-            Button {
-                showCoach.toggle()
-            } label: {
-                Image(systemName: showCoach ? "viewfinder.circle.fill" : "viewfinder.circle")
-                    .font(.system(size: 30, weight: .regular))
-                    .foregroundStyle(showCoach ? Palette.guide : Color.white.opacity(0.7))
-                    .frame(width: 52, height: 52)
+            ScanButton(scan: model.scan) {
+                model.scanScene()
             }
-            .buttonStyle(.plain)
             .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 12)
@@ -204,6 +211,12 @@ struct CameraScreen: View {
                                 .allowsHitTesting(false)
                         }
 
+                        ScanOverlay(scan: model.scan, level: model.level) {
+                            model.dismissScan()
+                        }
+                        .frame(width: crop.width, height: crop.height)
+                        .offset(x: crop.minX, y: crop.minY)
+
                         if let point = model.focusPoint {
                             RoundedRectangle(cornerRadius: 4)
                                 .stroke(Palette.guide, lineWidth: 1.5)
@@ -264,6 +277,36 @@ struct ShutterButton: View {
         }
         .buttonStyle(.plain)
         .animation(.easeInOut(duration: 0.2), value: isAligned)
+    }
+}
+
+/// Starts a scene reading; shows a spinner while the model works.
+struct ScanButton: View {
+    @ObservedObject var scan: ScanState
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                ZStack {
+                    Circle()
+                        .fill(Palette.guide)
+                        .frame(width: 50, height: 50)
+                    if scan.phase == .working {
+                        ProgressView()
+                            .tint(.black)
+                    } else {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(Color.black)
+                    }
+                }
+                Text("Tara")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.85))
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 
