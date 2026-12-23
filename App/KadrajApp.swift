@@ -1,3 +1,4 @@
+import KadrajUI
 import SwiftUI
 
 @main
@@ -6,7 +7,6 @@ struct KadrajApp: App {
         WindowGroup {
             CameraScreen()
                 .preferredColorScheme(.dark)
-                .statusBarHidden(true)
         }
     }
 }

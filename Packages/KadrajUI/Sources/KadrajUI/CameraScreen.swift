@@ -2,13 +2,21 @@ import CoachCore
 import SwiftUI
 import UIKit
 
-struct CameraScreen: View {
+/// The whole camera: live coach, scene scan, outer frames and the shutter.
+public struct CameraScreen: View {
     @StateObject private var model = CameraModel()
     @Environment(\.scenePhase) private var scenePhase
     @State private var showReview = false
     @State private var showCoach = true
+    private let onClose: (() -> Void)?
 
-    var body: some View {
+    /// Pass `onClose` when the camera is one section of a larger app: a close button
+    /// appears, the camera is stopped and the closure is called.
+    public init(onClose: (() -> Void)? = nil) {
+        self.onClose = onClose
+    }
+
+    public var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             switch model.status {
@@ -38,6 +46,25 @@ struct CameraScreen: View {
         .fullScreenCover(isPresented: $showReview) {
             ReviewView(image: model.lastPhoto)
         }
+        // Outside the bars, so it is also there on the permission and error screens.
+        .overlay(alignment: .topLeading) {
+            if let onClose {
+                Button {
+                    UIApplication.shared.isIdleTimerDisabled = false
+                    model.stop()
+                    onClose()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.85))
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 6)
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .statusBarHidden(true)
     }
 
     private var content: some View {

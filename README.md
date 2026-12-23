@@ -59,6 +59,7 @@ Uygulama App Store'da değildir. GitHub Actions'ın derlediği `.ipa`, AltStore 
 ## Geliştirme
 
 - `Packages/CoachCore`: kadraj kuralları, geometri, ışık ölçümü kuralları ve çerçeve çizimi. Testler `swift test --package-path Packages/CoachCore` ile çalışır (macOS).
-- `App`: SwiftUI arayüzü, kamera oturumu (AVFoundation), konu algılama (Vision) ve sahne okuma (Foundation Models, `SceneAdvisor.swift`).
+- `Packages/KadrajUI`: kamera ekranının tamamı: SwiftUI arayüzü, kamera oturumu (AVFoundation), konu algılama (Vision) ve sahne okuma (Foundation Models, `SceneAdvisor.swift`). Dışarıya tek şey açar: `CameraScreen`. Kütüphane olduğu için başka bir uygulamanın içine de konabilir; telefonda Tarayici uygulamasının bir bölümü olarak çalışır (`CameraScreen(onClose:)`).
+- `App`: bağımsız Kadraj uygulamasının girişi, simgesi ve `Info.plist`'i. CI'da test ve ekran görüntüsü için derlenir.
 - `project.yml`: XcodeGen proje tanımı. Proje dosyası depoda tutulmaz; `xcodegen` üretir.
 - CI, Xcode 27 imajında (`runs-on: xcode-27`) her push'ta testleri çalıştırır, örnek çerçeve görüntülerini (`Kadraj-renders`) ve simülatör ekran görüntülerini (`Kadraj-screens`) artifact olarak yükler.
